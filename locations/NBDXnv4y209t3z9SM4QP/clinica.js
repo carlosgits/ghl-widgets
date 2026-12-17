@@ -406,10 +406,10 @@
     return h + "</tbody></table></div>";
   }
   function detalle(p) {
-    var q = partes(p.f["Revisión del pago"]), cob = parseFloat(p.f["Monto exacto"]) || 0, okm = cob >= p.val && cob - p.val < 1, fp = p.f["Forma de pago"], a = C.leerAviso(p.f["Aviso del banco"]), li = function (ok, t) { return '<li class="' + (ok ? "si" : "no") + '">' + t + "</li>"; };
+    var q = partes(p.f["Revisión del pago"]), ped = parseFloat(p.f["Monto exacto"]) || p.val, fp = p.f["Forma de pago"], a = C.leerAviso(p.f["Aviso del banco"]), ent = fp !== "Transferencia" ? ped : a ? a.monto : null, okm = ent === null || Math.abs(ent - ped) < .001, li = function (ok, t) { return '<li class="' + (ok ? "si" : "no") + '">' + t + "</li>"; };
     return '<div class="velo" data-a="cerrar"></div><aside class="lat" role="dialog" aria-label="Pago" data-id="' + p.id + '"><div class="ct"><h2>Pago</h2><button class="gr-b s" data-a="cerrar">Cerrar</button></div>' +
       '<div class="fac"><dl><dt>Paciente</dt><dd>' + e(p.name) + "</dd><dt>Concepto</dt><dd>" + e(p.f["Concepto"]) + "</dd>" + (p.f["Cita"] ? "<dt>Cita</dt><dd>" + e(p.f["Cita"]) + "</dd>" : "") + "<dt>Sucursal</dt><dd>" + e(p.f["Sucursal del pago"]) + "</dd><dt>Fecha</dt><dd>" + e(p.f["Fecha del pago"]) + '</dd></dl><div class="tot"><span>Total</span><b>' + C.money2(p.val) + "</b></div></div>" +
-      '<h3>Cómo se comprobó</h3><ul class="chq">' + li(okm, "Se pidieron " + C.money2(p.val) + " y entraron " + C.money2(cob) + ".") +
+      '<h3>Cómo se comprobó</h3><ul class="chq">' + li(okm, "Se pidieron " + C.money2(ped) + (ent === null ? "." : " y entraron " + C.money2(ent) + ".")) +
       (fp === "Efectivo" ? li(1, "Efectivo, recibido en caja.") : fp === "Transferencia" ? li(!!a, a ? "El banco avisó: " + e(a.banco) + ", referencia " + e(a.ref) + "." : "El banco no avisó. Recepción lo revisó en la cuenta.") : li(!!p.f["Referencia"], "Tarjeta aprobada, autorización " + e(p.f["Referencia"]) + ".")) +
       li(!!q.quien, q.quien ? (q.quien === "Automática" ? "El sistema lo confirmó solo" : "Lo confirmó " + e(q.quien)) + " el " + e(q.cuando) + "." : "Nadie ha confirmado este pago.") + '</ul><button class="gr-link" data-gr-ir="/contacts/detail/' + p.cid + '">Ver paciente</button></aside>';
   }
