@@ -1,5 +1,5 @@
 {
- "version": "e7f5bd46025a",
+ "version": "aa54e42f686e",
  "locations": {
   "XspbsMlB3DWwt3sKLgUr": [
    "kit/dist/sites/mortgage.js",
@@ -36,6 +36,9 @@
   "2hCtf0QkezIIs25YiS2T": [
    "kit/dist/sites/physical-therapy.js",
    "kit/dist/bmw-core.js"
+  ],
+  "NBDXnv4y209t3z9SM4QP": [
+   "locations/NBDXnv4y209t3z9SM4QP/clinica.js"
   ]
  }
 }
