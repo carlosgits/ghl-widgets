@@ -377,9 +377,10 @@
     return ped;
   }
   async function cargar(silencio) {
-    var t = ++viva; if (!silencio) { error = ""; pintar(); }
+    var t = ++viva, antes = silencio && L && !error ? JSON.stringify([L, PAC]) : null; if (!silencio) { error = ""; pintar(); }
     try { var r = await Promise.all([C.pagos(), C.todas("Pacientes")]); if (t !== viva) return; L = r[0]; PAC = r[1]; error = ""; var p = C.partes(); ultima = C.hora12(+p.hour, +p.minute); }
     catch (x) { if (t !== viva) return; error = x.message; }
+    if (antes !== null && !error && antes === JSON.stringify([L, PAC])) { if (acc) acc.querySelector(".act").textContent = ultima ? "Actualizado " + ultima : ""; return; }   /* nada cambio: no se redibuja, asi un clic a mitad del refresco no se pierde */
     if (!(sel && sel.modo && silencio)) pintar();
   }
   function fila(n, a, b, est) { return '<tr><th scope="row">' + n + "</th><td>" + a + "</td><td>" + b + (est === 1 ? ' <i class="si" aria-label="coincide">✓</i>' : est === 0 ? ' <i class="no" aria-label="no coincide">✗</i>' : "") + "</td></tr>"; }
