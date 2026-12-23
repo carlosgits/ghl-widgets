@@ -313,9 +313,10 @@
     localStorage.setItem("fc_filters_industry_type_" + L + "_meetings_" + uid, JSON.stringify(f));
     try { c = JSON.parse(localStorage.getItem(KC) || "null"); if (c && c.settings) { c.settings.calendarFilters = Object.assign({}, c.settings.calendarFilters, { meetings: f }); c.at = Date.now(); localStorage.setItem(KC, JSON.stringify(c)); } } catch (e) { }
   }
+  var propio = 0;   /* hora del ultimo cambio de pagina hecho por reabrir: ese cambio no cierra el panel que la persona tenga abierto */
   async function reabrir(ids) {             /* sale y vuelve a la agenda dentro de la misma pagina: la agenda se monta de nuevo con el filtro guardado */
     var R = document.querySelector("#app").__vue_app__.config.globalProperties.$router, b = "/v2/location/" + C.loc() + "/calendars/";
-    sessionStorage.setItem("gr-agenda-" + C.loc(), Date.now()); await R.push(b + "appointments"); await C.sleep(600); await R.push(b + "view?calendar_ids=" + ids.join(","));
+    propio = Date.now(); sessionStorage.setItem("gr-agenda-" + C.loc(), Date.now()); await R.push(b + "appointments"); await C.sleep(600); propio = Date.now(); await R.push(b + "view?calendar_ids=" + ids.join(",")); propio = Date.now();
   }
   function cuantas(f) { return (f.calendarIds || []).length + (f.userIds || []).length + (f.groupIds || []).length; }
   C.agenda = async function () {
@@ -327,10 +328,10 @@
     M = await C.meta(); t = (localStorage.getItem(k) || "").split(","); ids = M.cals.map(function (c) { return c.id; }); if (ids.some(function (x) { return t.indexOf(x) >= 0; })) ids = ids.filter(function (x) { return t.indexOf(x) >= 0; });
     if (!cuantas(f)) f = { activeView: f.activeView || "calendar", userIds: [], calendarIds: ids, groupIds: [], appointmentStatuses: f.appointmentStatuses || [], paymentStatuses: f.paymentStatuses || [] };
     await guardaFiltro(f);
-    if (aqui && AG.test(location.pathname) && !ag.toco) await reabrir(f.calendarIds || []);
+    if (aqui && AG.test(location.pathname) && !ag.toco && !abierta) await reabrir(f.calendarIds || []);
   };
   function vigilaAgenda() {
-    if (!AG.test(location.pathname)) { ag.desde = 0; return; } var t = Date.now(), n; if (!ag.desde) { ag = { desde: t, toco: 0, paso: 0 }; return; }
+    if (abierta || !AG.test(location.pathname)) { ag.desde = 0; return; }   /* con Pagos u otro panel encima no se toca la agenda; al cerrarlo se vuelve a revisar */ var t = Date.now(), n; if (!ag.desde) { ag = { desde: t, toco: 0, paso: 0 }; return; }
     if (ag.toco && uid) { n = filtro().calendarIds || []; if (n.length) localStorage.setItem("gr-agenda-" + C.loc(), n.join(",")); else localStorage.removeItem("gr-agenda-" + C.loc()); return; }
     if (ag.paso < 2 && t - ag.desde > [3000, 8000][ag.paso]) { ag.paso++; C.agenda().catch(function () { }); }
   }
@@ -355,7 +356,7 @@
     objetivo = s;
     try {
       await guardaFiltro(f); localStorage.setItem("gr-agenda-" + L, ids.join(","));
-      for (i = 0; i < 3; i++) { await reabrir(ids); if (await quedo(ids)) break; await guardaFiltro(f); }
+      for (i = 0; i < 3 && !abierta; i++) { await reabrir(ids); if (await quedo(ids)) break; await guardaFiltro(f); }
     } finally { objetivo = null; }
     C.avisar(s ? "Agenda de " + s + "." : "Agenda de las dos sucursales.");
   };
@@ -375,7 +376,7 @@
   document.addEventListener("pointerdown", function (e) { if (ag.desde && !(e.target.closest && e.target.closest("#sidebar-v2, #gr-suc"))) ag.toco = 1; }, true);
   C.ir = function (ruta) { cerrar(); try { document.querySelector("#app").__vue_app__.config.globalProperties.$router.push("/v2/location/" + C.loc() + ruta); } catch (e) { location.href = "/v2/location/" + C.loc() + ruta; } };
   document.addEventListener("click", function (e) { var a = e.target.closest && e.target.closest("#sidebar-v2 a"); if (a && !a.classList.contains("gr-item")) cerrar(); var l = e.target.closest && e.target.closest("[data-gr-ir]"); if (l) { e.preventDefault(); C.ir(l.getAttribute("data-gr-ir")); } }, true);
-  var ruta = location.pathname; setInterval(function () { if (location.pathname !== ruta) { var de = ruta; ruta = location.pathname; if (abierta && C.lista && de.indexOf("/location/") > 0) cerrar(); } menu(); if (C.on()) { vigilaAgenda(); selectorSucursal(); } }, 600);
+  var ruta = location.pathname; setInterval(function () { if (location.pathname !== ruta) { var de = ruta; ruta = location.pathname; if (abierta && C.lista && de.indexOf("/location/") > 0 && Date.now() - propio > 2000) cerrar(); } menu(); if (C.on()) { vigilaAgenda(); selectorSucursal(); } }, 600);
   C.avisar = function (t, mal) { var d = document.createElement("div"); d.className = "gr-toast" + (mal ? " mal" : ""); d.setAttribute("role", "status"); d.textContent = t; document.body.appendChild(d); setTimeout(function () { d.remove(); }, mal ? 7000 : 4000); };
   C.arranca = function () {                       /* al recargar vuelve a la pagina donde estaba */
     var k = null; try { k = sessionStorage.getItem(KEY); } catch (e) { }
@@ -441,16 +442,39 @@
     else h += '<form class="dec"><h3>Rechazar este depósito</h3><label>Motivo<select class="gr-sel" name="mot"><option value="">Elige el motivo</option>' + MOT.map(function (m) { return "<option" + (x.mot === m ? " selected" : "") + ">" + m + "</option>"; }).join("") + '</select></label><label>Nota (opcional)<input class="gr-in" name="nota" maxlength="120"></label><p class="fe" role="alert"></p><div class="bot"><button class="gr-b p" type="submit">Guardar rechazo</button><button class="gr-b" type="button" data-a="no">Cancelar</button></div></form>';
     return h + "</article>";
   }
-  function pasa(p) { if (!busca) return true; return C.norm(p.name + " " + (p.f["Referencia"] || "") + " " + (p.f["Concepto"] || "")).indexOf(C.norm(busca)) >= 0; }
+  function pasa(p) { if (!busca) return true; return C.norm(p.name + " " + (p.f["Referencia"] || "") + " " + (p.f["Concepto"] || "") + " " + (p.f["Número de factura"] || "")).indexOf(C.norm(busca)) >= 0; }
+  /* factura electronica: la hace la automatizacion F1 al confirmar el pago y deja numero, PDF y estado en el mismo pago */
+  function factura(p) {
+    var n = String(p.f["Número de factura"] || "").trim(), s = String(p.f["Estado de la factura"] || "").trim(), u = String(p.f["Factura (PDF)"] || "").trim(); if (!/^https:\/\//.test(u)) u = "";
+    if (/^(no se factur|rechazada)/i.test(s)) return { k: "mal", n: n, s: s, u: u, t: "Revisar" };
+    if (n && /^aceptada/i.test(s)) return { k: "ok", n: n, s: s, u: u, t: n };
+    if (n || s) return { k: "ojo", n: n, s: s || "La factura salió y falta la respuesta de la DGII.", u: u, t: /no respondi/i.test(s) ? "Sin respuesta" : "En proceso" };
+    if (p.et === "Confirmado" && fecha(p.f["Fecha del pago"]) >= fecha(C.sello(new Date(Date.now() - 18e4)))) return { k: "ojo", n: "", s: "La factura está saliendo. Tarda menos de un minuto.", u: "", t: "En proceso" };
+    return { k: "g", n: "", s: "Este pago no tiene factura electrónica.", u: "", t: "Sin factura" };
+  }
+  function celdaFactura(p) { var x = factura(p); return x.u ? '<a class="gr-link fa" href="' + e(x.u) + '" target="_blank" rel="noopener" title="Abrir la factura en PDF">' + e(x.n || "Abrir") + "</a>" : '<span class="gr-chip ' + x.k + '" title="' + e(x.s) + '">' + e(x.t) + "</span>"; }
+  function detalleFactura(p) {
+    if (p.et !== "Confirmado") return ""; var x = factura(p), tipo = /^E31/.test(x.n) ? "Para empresa, con RNC" : /^E32/.test(x.n) ? "De consumo" : "";
+    return '<h3>Factura electrónica</h3><div class="fac fe-c" data-k="' + x.k + '">' + (x.n ? "<dl><dt>Número</dt><dd><b>" + e(x.n) + "</b></dd>" + (tipo ? "<dt>Tipo</dt><dd>" + tipo + "</dd>" : "") + "</dl>" : "") + '<p class="ver ' + (x.k === "g" ? "nada" : x.k) + '">' + e(x.s) + "</p>" + (x.u ? '<a class="gr-b p" href="' + e(x.u) + '" target="_blank" rel="noopener">Abrir la factura (PDF)</a>' : "") + (x.n ? "<small>Factura de demostración, hecha en el ambiente de pruebas de la DGII. No tiene validez fiscal.</small>" : "") + "</div>";
+  }
+  function esperaFactura(id) {                       /* la factura llega unos segundos despues de confirmar: se busca hasta verla */
+    var n = 0; (function vuelta() { setTimeout(async function () {
+      if (!caja || !caja.isConnected) return; var v = null; try { v = await C.pago(id); } catch (x) {}
+      var i = L ? L.findIndex(function (x) { return x.id === id; }) : -1;
+      if (v && i >= 0) { var antes = JSON.stringify(factura(L[i])); ["Número de factura", "Factura (PDF)", "Estado de la factura"].forEach(function (k) { if (v.f[k] != null) L[i].f[k] = v.f[k]; }); if (antes !== JSON.stringify(factura(L[i])) && !(sel && sel.modo && sel.modo !== "ver") && !ocupado) pintar(); var x = factura(L[i]); if (x.k === "mal" || (x.k === "ok" && x.u)) return; }
+      if (++n < 40) vuelta();
+    }, 3000); })();
+  }
   function quien(r) { return r.quien === "Automática" ? "El sistema" : r.quien; }
   function tabla(g) {
     var l = { pagos: g.pag, rechazados: g.rec, esperando: g.esp }[tab].filter(pasa);
     if (!l.length) return '<div class="gr-vacio">' + (busca ? "No hay resultados para “" + e(busca) + "”." : { pagos: "Todavía no hay pagos.", rechazados: "No hay depósitos rechazados.", esperando: "Nadie está esperando para pagar." }[tab]) + "</div>";
-    var h = '<div class="scr"><table class="lis"><thead><tr><th>Fecha</th><th>Paciente</th><th>Concepto</th><th>Sucursal</th><th>Forma de pago</th><th class="n">Monto</th><th>' + { pagos: "Confirmado por", rechazados: "Motivo", esperando: "Cita" }[tab] + "</th><th></th></tr></thead><tbody>";
+    var h = '<div class="scr"><table class="lis"><thead><tr><th>Fecha</th><th>Paciente</th><th>Concepto</th><th>Sucursal</th><th>Forma de pago</th><th class="n">Monto</th><th>' + { pagos: "Confirmado por", rechazados: "Motivo", esperando: "Cita" }[tab] + "</th>" + (tab === "pagos" ? "<th>Factura</th>" : "") + "<th></th></tr></thead><tbody>";
     l.slice(0, 60).forEach(function (p) {
       var r = partes(p.f["Revisión del pago"]);
       h += '<tr data-id="' + p.id + '"><td>' + e(dia(tab === "pagos" ? p.f["Fecha del pago"] : tab === "rechazados" ? r.cuando : C.sello(new Date(p.creado || Date.now())))) + "</td><td>" + e(p.name) + "</td><td>" + e(p.f["Concepto"]) + "</td><td>" + e(p.f["Sucursal del pago"]) + "</td><td>" + e(p.f["Forma de pago"] || "Sin elegir") + '</td><td class="n">' + C.money(monto(p)) + "</td><td>";
-      h += tab === "pagos" ? (r.quien === "Automática" ? '<span class="gr-chip ok">El sistema</span>' : '<span class="gr-chip">' + e(r.quien) + "</span>") : e(tab === "rechazados" ? r.nota : p.f["Cita"] || "");
+      h += tab === "pagos" ? (r.quien === "Automática" ? '<span class="gr-chip ok">El sistema</span>' : r.quien ? '<span class="gr-chip">' + e(r.quien) + "</span>" : "") : e(tab === "rechazados" ? r.nota : p.f["Cita"] || "");
+      if (tab === "pagos") h += "</td><td>" + celdaFactura(p);
       h += '</td><td class="n">' + (tab === "pagos" ? '<button class="gr-b s" data-a="abrir">Ver</button>' : tab === "rechazados" ? '<button class="gr-b s" data-a="volver">Volver a verificar</button>' : '<button class="gr-b s" data-gr-ir="/contacts/detail/' + p.cid + '">Ver paciente</button>') + "</td></tr>";
     });
     return h + "</tbody></table></div>";
@@ -459,7 +483,7 @@
     var q = partes(p.f["Revisión del pago"]), fp = p.f["Forma de pago"], v = C.veredicto(p, L), li = function (ok, t) { return '<li class="' + (ok ? "si" : "no") + '">' + t + "</li>"; };
     return '<div class="velo" data-a="cerrar"></div><aside class="lat" role="dialog" aria-label="Pago" data-id="' + p.id + '"><div class="ct"><h2>Pago</h2><button class="gr-b s" data-a="cerrar">Cerrar</button></div>' +
       '<div class="fac"><dl><dt>Paciente</dt><dd>' + e(p.name) + "</dd><dt>Concepto</dt><dd>" + e(p.f["Concepto"]) + "</dd>" + (p.f["Cita"] ? "<dt>Cita</dt><dd>" + e(p.f["Cita"]) + "</dd>" : "") + "<dt>Sucursal</dt><dd>" + e(p.f["Sucursal del pago"]) + "</dd><dt>Fecha</dt><dd>" + e(p.f["Fecha del pago"]) + '</dd></dl><div class="tot"><span>Total</span><b>' + C.money(monto(p)) + "</b></div></div>" +
-      '<h3>Cómo se comprobó</h3><ul class="chq">' +
+      detalleFactura(p) + '<h3>Cómo se comprobó</h3><ul class="chq">' +
       (fp === "Efectivo" ? li(1, "Efectivo, recibido en caja.") : fp === "Transferencia" ? li(v.k === "ok", "Revisión con IA: " + e(v.t)) : li(1, "Tarjeta, cobrada en la clínica.")) +
       li(!!q.quien, q.quien ? "Lo confirmó " + e(quien(q)) + " el " + e(q.cuando) + (q.nota ? ". " + e(q.nota) : "") + "." : "Nadie ha confirmado este pago.") + '</ul><button class="gr-link" data-gr-ir="/contacts/detail/' + p.cid + '">Ver paciente</button></aside>';
   }
@@ -490,7 +514,7 @@
     h += '<section class="gr-tiles">' + t("p1", "Depósitos por verificar", g.ver.length, "n", C.money(suma(g.ver)) + " en espera", g.ver.length > 0) + t("p2", "Cobrado hoy", suma(ph), "rd", np(ph.length)) + t("p3", "Cobrado este mes", suma(pm), "rd", np(pm.length)) + t("p4", "Esperando pago", g.esp.length, "n", C.money(suma(g.esp)) + " en citas apartadas") + "</section>";
     h += '<div class="gr-sec"><div><h2>Depósitos por verificar</h2><p>La IA revisa cada comprobante. Una persona confirma que el dinero entró a la cuenta.</p></div></div>';
     h += g.ver.length ? '<div class="deps">' + g.ver.map(tarjeta).join("") + "</div>" : '<div class="gr-card gr-vacio">No hay depósitos por verificar.</div>';
-    h += '<div class="gr-sec"><div><h2>Pagos</h2></div><input class="gr-in" id="gr-busca" type="search" placeholder="Buscar paciente o referencia" aria-label="Buscar" value="' + e(busca) + '"></div>';
+    h += '<div class="gr-sec"><div><h2>Pagos</h2></div><input class="gr-in" id="gr-busca" type="search" placeholder="Buscar paciente, referencia o factura" aria-label="Buscar" value="' + e(busca) + '"></div>';
     h += '<div class="gr-card"><div class="tabs" role="tablist">' + [["pagos", "Últimos pagos", g.pag.length], ["esperando", "Esperando pago", g.esp.length], ["rechazados", "Rechazados", g.rec.length]].map(function (x) { return '<button role="tab" aria-selected="' + (tab === x[0]) + '" data-t="' + x[0] + '">' + x[1] + " <span>" + x[2] + "</span></button>"; }).join("") + "</div>" + tabla(g) + "</div>";
     h += '<div class="gr-sec"><div><h2>Pacientes por etapa</h2><p>De las dos sucursales.</p></div></div>' + embudo();
     if (sel && sel.modo === "ver") { var d = L.find(function (x) { return x.id === sel.id; }); if (d) h += detalle(d); }
@@ -509,7 +533,7 @@
       return hacer(b, "Guardando…", async function () {
         var hoy = await C.pago(id); if (hoy.et !== "Por verificar") { sel = null; ocupado = false; await cargar(); throw new Error("Este depósito ya lo revisó otra persona."); }
         var rev = "Revisado en la cuenta del banco";
-        var v = await C.guardarPago(p, "Confirmado", { "Revisión del pago": [await C.usuario(), C.sello(), rev].concat(nota || []).join(" · ") }); await C.alConfirmar(v); cambia(v); sel = null; pintar(); C.avisar("Depósito de " + p.name + " confirmado. La cita queda confirmada."); cargar(true); if (C.esDeposito(v)) esperaEtapa(p.cid);
+        var v = await C.guardarPago(p, "Confirmado", { "Revisión del pago": [await C.usuario(), C.sello(), rev].concat(nota || []).join(" · ") }); await C.alConfirmar(v); cambia(v); sel = null; pintar(); C.avisar("Depósito de " + p.name + " confirmado. La cita queda confirmada y la factura está saliendo."); cargar(true); esperaFactura(id); if (C.esDeposito(v)) esperaEtapa(p.cid);
       });
     }
     var mot = fo.elements.mot.value; if (!mot) { fe.textContent = "Elige el motivo del rechazo."; return; }
@@ -542,6 +566,7 @@
     ".scr{overflow-x:auto}.lis{width:100%;border-collapse:collapse;font-size:13.5px}.lis th{text-align:left;color:#6F5B64;font-weight:500;font-size:12.5px;padding:10px 12px;white-space:nowrap}.lis td{padding:9px 12px;border-top:1px solid #F8ECEA;white-space:nowrap}.lis .n{text-align:right;font-variant-numeric:tabular-nums}.lis tr:hover td{background:#FFFBFA}.lis small{color:#6F5B64;font-size:12px}#gr-busca{width:min(320px,100%)}",
     ".emb{padding:12px 18px}.emb button{display:grid;grid-template-columns:170px 1fr 34px;gap:12px;align-items:center;width:100%;background:none;border:0;padding:6px 0;text-align:left;cursor:pointer;color:#3A2A30}.emb button:hover span{color:#97194E}.emb i{height:12px;border-radius:4px;background:#B5215F;min-width:2px;transition:width .6s ease}.emb b{text-align:right}",
     ".velo{position:absolute;inset:0;background:rgba(58,18,34,.35);z-index:4}.lat{position:absolute;top:0;right:0;bottom:0;width:min(430px,100%);background:#fff;z-index:5;padding:20px 22px;overflow:auto;box-shadow:-8px 0 30px rgba(58,18,34,.18);display:flex;flex-direction:column;gap:14px}.lat .ct{display:flex;justify-content:space-between;align-items:center}.lat .gr-link{align-self:flex-start}.fac{border:1px solid #F0DDD8;border-radius:12px;padding:16px;display:grid;gap:10px;justify-items:start}.fac>b{font:600 18px Georgia,serif;color:#5B1233}.fac dl{display:grid;grid-template-columns:90px 1fr;gap:5px 12px;margin:0;width:100%;font-size:13.5px}.fac dt{color:#6F5B64}.fac dd{margin:0}.tot{display:flex;justify-content:space-between;width:100%;border-top:1px solid #F3DEDD;padding-top:10px}.tot b{font:700 18px Inter,system-ui,sans-serif;color:#5B1233}",
+    "#gr-app a.fa{font:600 13px Inter,system-ui,sans-serif;letter-spacing:normal;color:#97194E}#gr-app a.fa:hover{color:#5B1233}#gr-app a.gr-b.p,#gr-app a.gr-b.p:hover{color:#fff;font:600 14px Inter,system-ui,sans-serif;letter-spacing:normal}.fe-c b{font-variant-numeric:tabular-nums;color:#5B1233}#gr-app .fe-c .ver{margin:0!important;width:100%;overflow-wrap:anywhere}.fe-c .ver.nada{background:#F2ECEA;color:#6B5760}.fe-c small{color:#6F5B64;font-size:12px}#gr-app a.gr-b{text-decoration:none;display:inline-flex;align-items:center}",
     ".chq{list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:13.5px}.chq li{padding-left:24px;position:relative}.chq li::before{position:absolute;left:2px;font-weight:700}.chq .si::before{content:'✓';color:#2E7D5B}.chq .no::before{content:'✗';color:#B23A3A}@media(max-width:760px){.deps{grid-template-columns:1fr}.emb button{grid-template-columns:120px 1fr 28px}}"
   ].join("\n"); (document.head || document.documentElement).appendChild(st);
 })();
@@ -1029,6 +1054,12 @@
     { id: "T3", g: "Cobros", n: "Comprobantes editados o repetidos", cuando: "Llega una foto editada, hecha con inteligencia artificial o que ya se usó.", porque: "Una foto se puede inventar. Por eso la IA la revisa y una persona confirma.", pag: "pagos", s: [
       ["p", "La IA busca señales de edición", "Letras o números que no son iguales al resto, partes borrosas o datos que no cuadran entre sí."], ["p", "Se busca la referencia en los pagos anteriores", "Si ya pagó otra cita, el panel dice en cuál se usó."],
       ["p", "Revisa a nombre de quién está", "Si la transferencia es de otra persona, lo avisa para que recepción pregunte."], ["p", "Una persona decide", "Nada se confirma ni se rechaza solo. La paciente puede tener razón."]] },
+    { id: "F1", g: "Cobros", n: "F1 · Factura electrónica", t: 1, cuando: "Un pago queda confirmado: el depósito o el tratamiento.", porque: "La paciente recibe su factura sin que nadie la haga a mano, y cada una queda guardada con su pago.", pag: "pagos", s: [
+      ["p", "Toma los datos del pago", "El nombre, el concepto, el monto, la forma de pago y la sucursal ya están en el sistema. Nadie los vuelve a escribir."],
+      ["si", "¿La ficha tiene RNC?", [["Sí", "", [["p", "Factura para empresa (E31)", "Antes de emitirla revisa que el RNC esté bien escrito."]]]], "No", [["p", "Factura de consumo (E32)", "Sale a nombre de la paciente. Desde RD$250,000 lleva también su cédula."]]],
+      ["p", "La factura se firma y se envía a la DGII", "La DGII responde en segundos y la factura queda con su número (e-NCF) y su código QR."],
+      ["si", "¿La DGII la aceptó?", [["Sí", "", [["p", "Queda guardada en Pagos", "El número, el estado y el PDF están en el mismo pago."], ["msg", "La paciente la recibe", "Paola, aquí tienes la factura electrónica de tu depósito por RD$500: factura.pdf"]]]], "No", [["tarea", "Revisar la factura de {{contact.name}}", "La tarea explica qué falta: un RNC mal escrito, la cédula o el motivo de la DGII."]]],
+      ["p", "Un mismo pago nunca se factura dos veces", "Si el aviso llega repetido, el sistema ve que ese pago ya tiene número y no hace otra."]] },
     { id: "L1", g: "Clientes leales", n: "Quién es un cliente leal", cuando: "Una paciente llega a 5 compras en 12 meses.", porque: "La clínica ve de un vistazo a quién cuidar primero.", pag: "leales", s: [
       ["p", "Cada pago suma una compra", "Se guarda la fecha, el servicio y el monto en la ficha de la paciente."], ["p", "El tamaño del círculo es lo que compra", "Se puede ver por cantidad de compras o por dinero. Los puntos alrededor son sus compras."], ["p", "A las 5 compras aparece como cliente leal", "Lleva un aro magenta en el mapa y la marca Leal en la lista."]] },
     { id: "L2", g: "Clientes leales", n: "Cuánto tiempo lleva sin que le hablen", cuando: "Pasan los días y nadie del equipo le escribe, la llama ni la atiende.", porque: "Una clienta que compra mucho y lleva dos meses sin un mensaje es la primera que se puede perder.", pag: "leales", s: [
