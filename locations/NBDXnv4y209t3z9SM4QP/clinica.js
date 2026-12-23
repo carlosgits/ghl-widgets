@@ -338,13 +338,13 @@
   async function quienSoy() { if (!uid) { var t = JSON.parse(atob((await token()).split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); uid = t.user_id || t.sub; } return uid; }
   function cabinas(M, s) { return M.cals.filter(function (c) { return !s || c.suc === s; }).map(function (c) { return c.id; }).sort(); }
   /* al montarse, la agenda a veces escribe primero la seleccion vieja y se corrige sola en 2 a 5 s; otras veces deja el filtro VACIO y no se corrige.
-     Despues de cada cambio se vigila: vacio 1 s seguido = se vuelve a guardar y a montar (hasta 2 veces); distinto pero con cabinas = se espera hasta 6 s */
+     Despues de cada cambio se vigila: vacio 0,4 s seguido (cuando se corrige sola nunca pasa por vacio) = se vuelve a guardar y a montar (hasta 2 veces); distinto pero con cabinas = se espera hasta 6 s */
   async function quedo(ids) {
     var quiero = ids.slice().sort().join(","), t0 = Date.now(), vacio = 0, bien = 0, f, n;
     while (Date.now() - t0 < 6000) {
       await C.sleep(250); f = filtro(); n = (f.calendarIds || []).slice().sort().join(",");
       if (n === quiero) { bien = bien || Date.now(); vacio = 0; if (Date.now() - t0 > 1800 && Date.now() - bien > 700) return true; } else bien = 0;
-      if (!cuantas(f)) { vacio = vacio || Date.now(); if (Date.now() - t0 > 1500 && Date.now() - vacio > 1000) return false; } else vacio = 0;
+      if (!cuantas(f)) { vacio = vacio || Date.now(); if (Date.now() - t0 > 1200 && Date.now() - vacio > 400) return false; } else vacio = 0;
     }
     return (filtro().calendarIds || []).slice().sort().join(",") === quiero;
   }
