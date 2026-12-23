@@ -316,7 +316,7 @@
     M = await C.meta(); t = (localStorage.getItem(k) || "").split(","); ids = M.cals.map(function (c) { return c.id; }); if (ids.some(function (x) { return t.indexOf(x) >= 0; })) ids = ids.filter(function (x) { return t.indexOf(x) >= 0; });
     if (!cuantas(f)) f = { activeView: f.activeView || "calendar", userIds: [], calendarIds: ids, groupIds: [], appointmentStatuses: f.appointmentStatuses || [], paymentStatuses: f.paymentStatuses || [] };
     await C.api("POST", "/calendars/user-settings/features", { calendarFilters: { meetings: f }, userId: uid, locationId: L }); localStorage.setItem("fc_filters_industry_type_" + L + "_meetings_" + uid, JSON.stringify(f));
-    if (aqui && AG.test(location.pathname) && !ag.toco) { sessionStorage.setItem(k, Date.now()); location.reload(); }
+    if (aqui && AG.test(location.pathname) && !ag.toco) { sessionStorage.setItem(k, Date.now()); location.href = location.pathname + "?calendar_ids=" + (f.calendarIds || []).join(","); }
   };
   function vigilaAgenda() {
     if (!AG.test(location.pathname)) { ag.desde = 0; return; } var t = Date.now(), n; if (!ag.desde) { ag = { desde: t, toco: 0, paso: 0 }; return; }
@@ -331,7 +331,7 @@
     f = filtro(); f = { activeView: f.activeView || "calendar", userIds: [], calendarIds: ids, groupIds: [], appointmentStatuses: f.appointmentStatuses || [], paymentStatuses: f.paymentStatuses || [] };
     await C.api("POST", "/calendars/user-settings/features", { calendarFilters: { meetings: f }, userId: uid, locationId: L });
     localStorage.setItem("fc_filters_industry_type_" + L + "_meetings_" + uid, JSON.stringify(f)); localStorage.setItem("gr-agenda-" + L, ids.join(",")); sessionStorage.setItem("gr-agenda-" + L, Date.now());
-    location.reload();
+    location.href = location.pathname + "?calendar_ids=" + ids.join(",");   /* la direccion lleva las mismas cabinas: si lleva otras, la agenda borra el filtro */
   };
   var poniendo = false;
   function selectorSucursal() {
