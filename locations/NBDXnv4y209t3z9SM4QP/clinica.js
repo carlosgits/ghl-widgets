@@ -337,14 +337,30 @@
   /* agenda por sucursal: un selector en la barra de la agenda. Guarda en el filtro de la persona las cabinas de esa sucursal y recarga (la agenda lee ese filtro, no el enlace) */
   async function quienSoy() { if (!uid) { var t = JSON.parse(atob((await token()).split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); uid = t.user_id || t.sub; } return uid; }
   function cabinas(M, s) { return M.cals.filter(function (c) { return !s || c.suc === s; }).map(function (c) { return c.id; }).sort(); }
+  /* al montarse, la agenda a veces escribe primero la seleccion vieja y se corrige sola en 2 a 5 s; otras veces deja el filtro VACIO y no se corrige.
+     Despues de cada cambio se vigila: vacio 1 s seguido = se vuelve a guardar y a montar (hasta 2 veces); distinto pero con cabinas = se espera hasta 6 s */
+  async function quedo(ids) {
+    var quiero = ids.slice().sort().join(","), t0 = Date.now(), vacio = 0, bien = 0, f, n;
+    while (Date.now() - t0 < 6000) {
+      await C.sleep(250); f = filtro(); n = (f.calendarIds || []).slice().sort().join(",");
+      if (n === quiero) { bien = bien || Date.now(); vacio = 0; if (Date.now() - t0 > 1800 && Date.now() - bien > 700) return true; } else bien = 0;
+      if (!cuantas(f)) { vacio = vacio || Date.now(); if (Date.now() - t0 > 1500 && Date.now() - vacio > 1000) return false; } else vacio = 0;
+    }
+    return (filtro().calendarIds || []).slice().sort().join(",") === quiero;
+  }
+  var objetivo = null;
   C.verSucursal = async function (s) {
-    var L = C.loc(), M = await C.meta(), ids = cabinas(M, s), f; await quienSoy(); if (!uid || !ids.length) return;
+    var L = C.loc(), M = await C.meta(), ids = cabinas(M, s), f, i; await quienSoy(); if (!uid || !ids.length) return;
     f = filtro(); f = { activeView: f.activeView || "calendar", userIds: [], calendarIds: ids, groupIds: [], appointmentStatuses: f.appointmentStatuses || [], paymentStatuses: f.paymentStatuses || [] };
-    await guardaFiltro(f); localStorage.setItem("gr-agenda-" + L, ids.join(","));
-    await reabrir(ids); C.avisar(s ? "Agenda de " + s + "." : "Agenda de las dos sucursales.");
+    objetivo = s;
+    try {
+      await guardaFiltro(f); localStorage.setItem("gr-agenda-" + L, ids.join(","));
+      for (i = 0; i < 3; i++) { await reabrir(ids); if (await quedo(ids)) break; await guardaFiltro(f); }
+    } finally { objetivo = null; }
+    C.avisar(s ? "Agenda de " + s + "." : "Agenda de las dos sucursales.");
   };
   var poniendo = false, MM = null;
-  function sucActual(M) { var ids = (filtro().calendarIds || []).slice().sort().join(","), a = M.sucs.find(function (s) { return cabinas(M, s).join(",") === ids; }); return a != null ? a : ids === cabinas(M, "").join(",") ? "" : "otra"; }
+  function sucActual(M) { if (objetivo != null) return objetivo; var ids = (filtro().calendarIds || []).slice().sort().join(","), a = M.sucs.find(function (s) { return cabinas(M, s).join(",") === ids; }); return a != null ? a : ids === cabinas(M, "").join(",") ? "" : "otra"; }
   function selectorSucursal() {
     if (!AG.test(location.pathname) || poniendo) return; var b = document.getElementById("customizations-button"), w = document.getElementById("gr-suc");
     if (!b || (w && w.nextElementSibling === b && !w.querySelector("select").disabled && (!MM || !uid || w.dataset.act === sucActual(MM)))) return; poniendo = true;
