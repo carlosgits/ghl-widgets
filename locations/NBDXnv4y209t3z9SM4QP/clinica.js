@@ -343,14 +343,14 @@
     await guardaFiltro(f); localStorage.setItem("gr-agenda-" + L, ids.join(","));
     await reabrir(ids); C.avisar(s ? "Agenda de " + s + "." : "Agenda de las dos sucursales.");
   };
-  var poniendo = false;
+  var poniendo = false, MM = null;
+  function sucActual(M) { var ids = (filtro().calendarIds || []).slice().sort().join(","), a = M.sucs.find(function (s) { return cabinas(M, s).join(",") === ids; }); return a != null ? a : ids === cabinas(M, "").join(",") ? "" : "otra"; }
   function selectorSucursal() {
     if (!AG.test(location.pathname) || poniendo) return; var b = document.getElementById("customizations-button"), w = document.getElementById("gr-suc");
-    if (!b || (w && w.nextElementSibling === b && !w.querySelector("select").disabled)) return; poniendo = true;
+    if (!b || (w && w.nextElementSibling === b && !w.querySelector("select").disabled && (!MM || !uid || w.dataset.act === sucActual(MM)))) return; poniendo = true;
     Promise.all([C.meta(), quienSoy()]).then(function (r) {
-      var M = r[0], ids = (filtro().calendarIds || []).slice().sort().join(","), act = M.sucs.find(function (s) { return cabinas(M, s).join(",") === ids; });
-      if (act == null) act = ids === cabinas(M, "").join(",") ? "" : "otra";
-      if (w) w.remove(); w = document.createElement("label"); w.id = "gr-suc"; w.className = "gr-suc";
+      var M = MM = r[0], act = sucActual(M);
+      if (w) w.remove(); w = document.createElement("label"); w.id = "gr-suc"; w.className = "gr-suc"; w.dataset.act = act;
       w.innerHTML = "<span>Sucursal</span><select aria-label=\"Sucursal de la agenda\">" + M.sucs.map(function (s) { return '<option value="' + C.esc(s) + '"' + (act === s ? " selected" : "") + ">" + C.esc(s) + "</option>"; }).join("") + '<option value=""' + (act === "" ? " selected" : "") + ">Las dos sucursales</option>" + (act === "otra" ? '<option value="otra" selected disabled>Mi selección de cabinas</option>' : "") + "</select>";
       w.querySelector("select").addEventListener("change", function (e) { e.target.disabled = true; C.verSucursal(e.target.value).catch(function (x) { e.target.disabled = false; C.avisar(x.message, true); }); });
       var bb = document.getElementById("customizations-button"); if (bb) bb.parentNode.insertBefore(w, bb);
