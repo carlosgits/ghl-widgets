@@ -1114,7 +1114,7 @@
       var r = await C.api("POST", "/contacts/search", { locationId: C.loc(), pageLimit: 50, page: 1, filters: [{ field: "tags", operator: "contains", value: "ficha completa" }] });
       var l = (r.contacts || []).sort(function (a, b) { return new Date(b.dateUpdated || b.dateAdded) - new Date(a.dateUpdated || a.dateAdded); }).slice(0, 8);
       box.innerHTML = l.length ? '<ul class="fi-l">' + l.map(function (c) {
-        var n = [c.firstName, c.lastName].filter(Boolean).join(" ") || c.contactName || "Sin nombre";
+        var n = [c.firstNameRaw || c.firstName, c.lastNameRaw || c.lastName].filter(Boolean).join(" ") || c.contactName || "Sin nombre";   /* la búsqueda trae el nombre en minúscula; el original viene en *Raw */
         return '<li><a href="#" data-gr-ir="/contacts/detail/' + e(c.id) + '">' + e(n) + "</a><span>" + e(C.sello(new Date(c.dateUpdated || c.dateAdded)).slice(0, 10)) + "</span></li>";
       }).join("") + "</ul>" : '<p class="fi-v">Todavía no hay fichas nuevas.</p>';
     } catch (x) { box.innerHTML = '<p class="fi-v">No pude leer las fichas recientes. ' + e(x.message) + "</p>"; }
