@@ -1099,7 +1099,7 @@
   ].join("\n"); (document.head || document.documentElement).appendChild(st);
 })();
 
-/* Paciente nueva: la ficha de la clinica dentro de la cuenta. Recepcion la llena con la paciente o le manda el enlace para que la llene desde su telefono. */
+/* Paciente nueva (clases gpn-*: ".fi" es de la libreria de banderas de GHL y le pone 19 px de ancho): la ficha de la clinica dentro de la cuenta. Recepcion la llena con la paciente o le manda el enlace para que la llene desde su telefono. */
 (function () {
   "use strict";
   var C = window.__clinica; if (!C || !C.paginas || C.paginas.ficha) return; var e = C.esc, NOMBRE = "Ficha de paciente nueva", url = null, caja = null;
@@ -1113,36 +1113,36 @@
     try {
       var r = await C.api("POST", "/contacts/search", { locationId: C.loc(), pageLimit: 50, page: 1, filters: [{ field: "tags", operator: "contains", value: "ficha completa" }] });
       var l = (r.contacts || []).sort(function (a, b) { return new Date(b.dateUpdated || b.dateAdded) - new Date(a.dateUpdated || a.dateAdded); }).slice(0, 8);
-      box.innerHTML = l.length ? '<ul class="fi-l">' + l.map(function (c) {
+      box.innerHTML = l.length ? '<ul class="gpn-l">' + l.map(function (c) {
         var n = [c.firstNameRaw || c.firstName, c.lastNameRaw || c.lastName].filter(Boolean).join(" ") || c.contactName || "Sin nombre";   /* la búsqueda trae el nombre en minúscula; el original viene en *Raw */
         return '<li><a href="#" data-gr-ir="/contacts/detail/' + e(c.id) + '">' + e(n) + "</a><span>" + e(C.sello(new Date(c.dateUpdated || c.dateAdded)).slice(0, 10)) + "</span></li>";
-      }).join("") + "</ul>" : '<p class="fi-v">Todavía no hay fichas nuevas.</p>';
-    } catch (x) { box.innerHTML = '<p class="fi-v">No pude leer las fichas recientes. ' + e(x.message) + "</p>"; }
+      }).join("") + "</ul>" : '<p class="gpn-v">Todavía no hay fichas nuevas.</p>';
+    } catch (x) { box.innerHTML = '<p class="gpn-v">No pude leer las fichas recientes. ' + e(x.message) + "</p>"; }
   }
   C.paginas.ficha = { menu: "Paciente nueva", titulo: "Paciente nueva", sub: "Llena la ficha aquí con la paciente, o mándale el enlace para que la llene desde su teléfono.", salir: function () { caja = null; }, pintar: function (m, ac) {
     caja = m; ac.innerHTML = '<button class="gr-b" data-a="copiar">Copiar enlace para WhatsApp</button><button class="gr-b p" data-a="nueva">Ficha en blanco</button>';
-    m.innerHTML = '<div class="fi"><div class="gr-card fi-f"><div class="gr-vacio">Cargando la ficha…</div></div><aside><div class="gr-card fi-c"><h2>Cómo se usa</h2><ol>' +
+    m.innerHTML = '<div class="gpn"><div class="gr-card gpn-f"><div class="gr-vacio">Cargando la ficha…</div></div><aside><div class="gr-card gpn-c"><h2>Cómo se usa</h2><ol>' +
       "<li><b>Si la paciente está en recepción</b>, llénala aquí con ella o pásale la tablet.</li>" +
       "<li><b>Si todavía no ha venido</b>, copia el enlace y mándaselo por WhatsApp. La llena desde su teléfono.</li>" +
       "<li><b>Al guardar</b>, sus datos y su historial de salud quedan en su ficha, en Contactos, en la sección Ficha clínica. Si ya existía con ese teléfono, se actualiza la misma ficha.</li>" +
-      '</ol></div><div class="gr-card fi-c"><h2>Fichas recientes</h2><div class="fi-r"><p class="fi-v">Cargando…</p></div></div></aside></div>';
-    enlace().then(function (u) { if (caja === m) m.querySelector(".fi-f").innerHTML = '<iframe title="Ficha de paciente nueva" src="' + e(u) + '"></iframe>'; })
-      .catch(function (x) { if (caja === m) m.querySelector(".fi-f").innerHTML = '<div class="gr-err">' + e(x.message) + "</div>"; });
-    recientes(m.querySelector(".fi-r"));
+      '</ol></div><div class="gr-card gpn-c"><h2>Fichas recientes</h2><div class="gpn-r"><p class="gpn-v">Cargando…</p></div></div></aside></div>';
+    enlace().then(function (u) { if (caja === m) m.querySelector(".gpn-f").innerHTML = '<iframe title="Ficha de paciente nueva" src="' + e(u) + '"></iframe>'; })
+      .catch(function (x) { if (caja === m) m.querySelector(".gpn-f").innerHTML = '<div class="gr-err">' + e(x.message) + "</div>"; });
+    recientes(m.querySelector(".gpn-r"));
     ac.addEventListener("click", function (ev) {
       var b = ev.target.closest("[data-a]"); if (!b) return;
-      if (b.dataset.a === "nueva") { var f = m.querySelector("iframe"); if (f) f.src = f.src; recientes(m.querySelector(".fi-r")); return; }
+      if (b.dataset.a === "nueva") { var f = m.querySelector("iframe"); if (f) f.src = f.src; recientes(m.querySelector(".gpn-r")); return; }
       enlace().then(function (u) { return navigator.clipboard.writeText(u); }).then(function () { C.avisar("Enlace copiado. Pégalo en el WhatsApp de la paciente."); })
         .catch(function () { C.avisar("No pude copiar. El enlace es " + (url || "el de la ficha de paciente nueva"), true); });
     });
   } };
   var st = document.createElement("style"); st.id = "gr-ficha-css"; st.textContent = [
-    "#gr-app .fi{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;align-items:start}",
-    "#gr-app .fi-f{overflow:hidden;padding:0;min-height:420px}#gr-app .fi-f iframe{display:block;width:100%;height:calc(100vh - 190px);min-height:520px;border:0;background:#fff}",
-    "#gr-app .fi-c{padding:18px 20px;margin-bottom:14px}#gr-app .fi-c h2{margin-bottom:10px}#gr-app .fi-c ol{margin:0;padding-left:20px;display:grid;gap:10px}#gr-app .fi-c li b{color:#5B1233}",
-    "#gr-app .fi-l{list-style:none;margin:0;padding:0}#gr-app .fi-l li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #F3DEDD}#gr-app .fi-l li:last-child{border:0}",
-    "#gr-app .fi-l a{color:#97194E;font-weight:600;text-decoration:none}#gr-app .fi-l a:hover{text-decoration:underline}#gr-app .fi-l span{color:#6F5B64;font-size:13px}#gr-app .fi-v{color:#6F5B64}",
-    "@media(max-width:1000px){#gr-app .fi{grid-template-columns:1fr}}"
+    "#gr-app .gpn{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;align-items:start}",
+    "#gr-app .gpn-f{overflow:hidden;padding:0;min-height:420px}#gr-app .gpn-f iframe{display:block;width:100%;height:calc(100vh - 190px);min-height:520px;border:0;background:#fff}",
+    "#gr-app .gpn-c{padding:18px 20px;margin-bottom:14px}#gr-app .gpn-c h2{margin-bottom:10px}#gr-app .gpn-c ol{margin:0;padding-left:20px;display:grid;gap:10px}#gr-app .gpn-c li b{color:#5B1233}",
+    "#gr-app .gpn-l{list-style:none;margin:0;padding:0}#gr-app .gpn-l li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #F3DEDD}#gr-app .gpn-l li:last-child{border:0}",
+    "#gr-app .gpn-l a{color:#97194E;font-weight:600;text-decoration:none}#gr-app .gpn-l a:hover{text-decoration:underline}#gr-app .gpn-l span{color:#6F5B64;font-size:13px}#gr-app .gpn-v{color:#6F5B64}",
+    "@media(max-width:1000px){#gr-app .gpn{grid-template-columns:1fr}}"
   ].join("\n"); (document.head || document.documentElement).appendChild(st);
 })();
 
