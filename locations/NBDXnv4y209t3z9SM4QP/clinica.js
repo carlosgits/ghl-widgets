@@ -306,17 +306,28 @@
   /* GoHighLevel a veces borra solo el filtro de su agenda y la deja vacia: al entrar se vuelven a marcar las cabinas que la persona tenia (o todas) */
   var ag = { desde: 0, toco: 0, paso: 0 }, uid, AG = /\/calendars\/view\/?$/;
   function filtro() { try { return JSON.parse(localStorage.getItem("fc_filters_industry_type_" + C.loc() + "_meetings_" + uid)) || {}; } catch (e) { return {}; } }
+  /* la agenda lee el filtro de tres lugares: el servidor, fc_filters y una copia (calendars:view:settings). Si la copia dice otra cosa, al abrir borra el filtro */
+  async function guardaFiltro(f) {
+    var L = C.loc(), KC = "calendars:view:settings:" + L + ":" + uid, c;
+    await C.api("POST", "/calendars/user-settings/features", { calendarFilters: { meetings: f }, userId: uid, locationId: L });
+    localStorage.setItem("fc_filters_industry_type_" + L + "_meetings_" + uid, JSON.stringify(f));
+    try { c = JSON.parse(localStorage.getItem(KC) || "null"); if (c && c.settings) { c.settings.calendarFilters = Object.assign({}, c.settings.calendarFilters, { meetings: f }); c.at = Date.now(); localStorage.setItem(KC, JSON.stringify(c)); } } catch (e) { }
+  }
+  async function reabrir(ids) {             /* sale y vuelve a la agenda dentro de la misma pagina: la agenda se monta de nuevo con el filtro guardado */
+    var R = document.querySelector("#app").__vue_app__.config.globalProperties.$router, b = "/v2/location/" + C.loc() + "/calendars/";
+    sessionStorage.setItem("gr-agenda-" + C.loc(), Date.now()); await R.push(b + "appointments"); await C.sleep(600); await R.push(b + "view?calendar_ids=" + ids.join(","));
+  }
   function cuantas(f) { return (f.calendarIds || []).length + (f.userIds || []).length + (f.groupIds || []).length; }
   C.agenda = async function () {
     var L = C.loc(), k = "gr-agenda-" + L, t, r, f, M, ids, aqui = AG.test(location.pathname);
     if (!uid) { t = JSON.parse(atob((await token()).split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); uid = t.user_id || t.sub; } if (!uid) return;
     if (aqui && cuantas(filtro())) return;
-    r = await C.api("GET", "/calendars/location-settings/" + L + "/" + uid); (function b(o) { if (o && typeof o === "object") { if (o.calendarFilters && o.calendarFilters.meetings) f = o.calendarFilters.meetings; else Object.keys(o).forEach(function (q) { if (!f) b(o[q]); }); } })(r);
-    f = f || {}; if (!aqui && cuantas(f)) return; if (aqui && (ag.toco || Date.now() - (+sessionStorage.getItem(k) || 0) < 15000)) return;
+    r = await C.api("GET", "/calendars/user-settings/" + L + "/" + uid + "/features");   /* antes venia en location-settings; GoHighLevel lo movio */ (function b(o) { if (o && typeof o === "object") { if (o.calendarFilters && o.calendarFilters.meetings) f = o.calendarFilters.meetings; else Object.keys(o).forEach(function (q) { if (!f) b(o[q]); }); } })(r);
+    f = f || {}; if (!aqui && cuantas(f)) return; if (aqui && (ag.toco || Date.now() - (+sessionStorage.getItem(k) || 0) < 6000)) return;
     M = await C.meta(); t = (localStorage.getItem(k) || "").split(","); ids = M.cals.map(function (c) { return c.id; }); if (ids.some(function (x) { return t.indexOf(x) >= 0; })) ids = ids.filter(function (x) { return t.indexOf(x) >= 0; });
     if (!cuantas(f)) f = { activeView: f.activeView || "calendar", userIds: [], calendarIds: ids, groupIds: [], appointmentStatuses: f.appointmentStatuses || [], paymentStatuses: f.paymentStatuses || [] };
-    await C.api("POST", "/calendars/user-settings/features", { calendarFilters: { meetings: f }, userId: uid, locationId: L }); localStorage.setItem("fc_filters_industry_type_" + L + "_meetings_" + uid, JSON.stringify(f));
-    if (aqui && AG.test(location.pathname) && !ag.toco) { sessionStorage.setItem(k, Date.now()); location.href = location.pathname + "?calendar_ids=" + (f.calendarIds || []).join(","); }
+    await guardaFiltro(f);
+    if (aqui && AG.test(location.pathname) && !ag.toco) await reabrir(f.calendarIds || []);
   };
   function vigilaAgenda() {
     if (!AG.test(location.pathname)) { ag.desde = 0; return; } var t = Date.now(), n; if (!ag.desde) { ag = { desde: t, toco: 0, paso: 0 }; return; }
@@ -329,14 +340,13 @@
   C.verSucursal = async function (s) {
     var L = C.loc(), M = await C.meta(), ids = cabinas(M, s), f; await quienSoy(); if (!uid || !ids.length) return;
     f = filtro(); f = { activeView: f.activeView || "calendar", userIds: [], calendarIds: ids, groupIds: [], appointmentStatuses: f.appointmentStatuses || [], paymentStatuses: f.paymentStatuses || [] };
-    await C.api("POST", "/calendars/user-settings/features", { calendarFilters: { meetings: f }, userId: uid, locationId: L });
-    localStorage.setItem("fc_filters_industry_type_" + L + "_meetings_" + uid, JSON.stringify(f)); localStorage.setItem("gr-agenda-" + L, ids.join(",")); sessionStorage.setItem("gr-agenda-" + L, Date.now());
-    location.href = location.pathname + "?calendar_ids=" + ids.join(",");   /* la direccion lleva las mismas cabinas: si lleva otras, la agenda borra el filtro */
+    await guardaFiltro(f); localStorage.setItem("gr-agenda-" + L, ids.join(","));
+    await reabrir(ids); C.avisar(s ? "Agenda de " + s + "." : "Agenda de las dos sucursales.");
   };
   var poniendo = false;
   function selectorSucursal() {
     if (!AG.test(location.pathname) || poniendo) return; var b = document.getElementById("customizations-button"), w = document.getElementById("gr-suc");
-    if (!b || (w && w.nextElementSibling === b)) return; poniendo = true;
+    if (!b || (w && w.nextElementSibling === b && !w.querySelector("select").disabled)) return; poniendo = true;
     Promise.all([C.meta(), quienSoy()]).then(function (r) {
       var M = r[0], ids = (filtro().calendarIds || []).slice().sort().join(","), act = M.sucs.find(function (s) { return cabinas(M, s).join(",") === ids; });
       if (act == null) act = ids === cabinas(M, "").join(",") ? "" : "otra";
@@ -346,7 +356,7 @@
       var bb = document.getElementById("customizations-button"); if (bb) bb.parentNode.insertBefore(w, bb);
     }).catch(function () { }).then(function () { poniendo = false; });
   }
-  document.addEventListener("pointerdown", function (e) { if (ag.desde && !(e.target.closest && e.target.closest("#sidebar-v2"))) ag.toco = 1; }, true);
+  document.addEventListener("pointerdown", function (e) { if (ag.desde && !(e.target.closest && e.target.closest("#sidebar-v2, #gr-suc"))) ag.toco = 1; }, true);
   C.ir = function (ruta) { cerrar(); try { document.querySelector("#app").__vue_app__.config.globalProperties.$router.push("/v2/location/" + C.loc() + ruta); } catch (e) { location.href = "/v2/location/" + C.loc() + ruta; } };
   document.addEventListener("click", function (e) { var a = e.target.closest && e.target.closest("#sidebar-v2 a"); if (a && !a.classList.contains("gr-item")) cerrar(); var l = e.target.closest && e.target.closest("[data-gr-ir]"); if (l) { e.preventDefault(); C.ir(l.getAttribute("data-gr-ir")); } }, true);
   var ruta = location.pathname; setInterval(function () { if (location.pathname !== ruta) { var de = ruta; ruta = location.pathname; if (abierta && C.lista && de.indexOf("/location/") > 0) cerrar(); } menu(); if (C.on()) { vigilaAgenda(); selectorSucursal(); } }, 600);
