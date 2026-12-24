@@ -343,7 +343,7 @@
   async function quedo(ids) {
     var quiero = ids.slice().sort().join(","), t0 = Date.now(), vacio = 0, bien = 0, f, n, d;
     while (Date.now() - t0 < 6000) {
-      await C.sleep(250); d = fechaAgenda(); if (fijo && d && d !== fijo) { await volverA(fijo); bien = 0; } f = filtro(); n = (f.calendarIds || []).slice().sort().join(",");
+      await C.sleep(250); d = fechaAgenda(); if (fijo && d && d !== fijo) { await volverA(fijo); bien = 0; } d = altura >= 0 && rollo(); if (d && Math.abs(d.scrollTop - altura) > 2) { d.scrollTop = altura; if (d.scrollTop < altura - 2) altura = d.scrollTop; } f = filtro(); n = (f.calendarIds || []).slice().sort().join(",");
       if (n === quiero) { bien = bien || Date.now(); vacio = 0; if (Date.now() - t0 > 1800 && Date.now() - bien > 700) return true; } else bien = 0;
       if (!cuantas(f)) { vacio = vacio || Date.now(); if (Date.now() - t0 > 1200 && Date.now() - vacio > 400) return false; } else vacio = 0;
     }
@@ -351,6 +351,7 @@
   }
   /* al montarse de nuevo la agenda abre en hoy, y a veces se monta dos veces: mientras se asienta se vuelve a la fecha que la persona estaba viendo, con las flechas de la propia agenda (sirve en dia, semana y mes). Si la persona toca la agenda, manda ella */
   function fechaAgenda() { var e = document.querySelector(".fc .fc-day[data-date]:not(.fc-day-other)") || document.querySelector(".fc [data-date]"); return e ? e.getAttribute("data-date") : ""; }
+  function rollo() { var e = document.querySelector(".fc .fc-timegrid-body"); while (e && !(e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentElement; return e; }   /* la zona de horas que se desplaza */
   async function volverA(dia) {
     var i, d, antes, b, g; for (i = 0; i < 60 && !fechaAgenda(); i++) await C.sleep(100);
     for (i = 0; i < 400; i++) {
@@ -359,16 +360,17 @@
       for (g = 0; g < 20 && fechaAgenda() === d; g++) await C.sleep(25);
     }
   }
-  var objetivo = null, fijo = "";
-  document.addEventListener("pointerdown", function (e) { if (e.target.closest && !e.target.closest("#gr-suc")) fijo = ""; }, true);
+  var objetivo = null, fijo = "", altura = -1;
+  document.addEventListener("pointerdown", function (e) { if (e.target.closest && !e.target.closest("#gr-suc")) { fijo = ""; altura = -1; } }, true);
+  document.addEventListener("wheel", function () { altura = -1; }, { capture: true, passive: true });
   C.verSucursal = async function (s) {
     var L = C.loc(), M = await C.meta(), ids = cabinas(M, s), f, i; await quienSoy(); if (!uid || !ids.length) return;
     f = filtro(); f = { activeView: f.activeView || "calendar", userIds: [], calendarIds: ids, groupIds: [], appointmentStatuses: f.appointmentStatuses || [], paymentStatuses: f.paymentStatuses || [] };
-    objetivo = s; fijo = fechaAgenda();
+    objetivo = s; fijo = fechaAgenda(); f.calendarIds = ids = M.cals.filter(function (c) { return !s || c.suc === s; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; }).map(function (c) { return c.id; }); i = rollo(); altura = i ? i.scrollTop : -1;
     try {
       await guardaFiltro(f); localStorage.setItem("gr-agenda-" + L, ids.join(","));
       for (i = 0; i < 3 && !abierta; i++) { await reabrir(ids); if (await quedo(ids)) break; await guardaFiltro(f); }
-    } finally { objetivo = null; fijo = ""; }
+    } finally { objetivo = null; fijo = ""; altura = -1; }
     C.avisar(s ? "Agenda de " + s + "." : "Agenda de las dos sucursales.");
   };
   var poniendo = false, MM = null;
@@ -1107,7 +1109,7 @@
   function ico(k) { return '<span class="ic ' + k + '"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + (IC[k] || IC.p) + "</svg></span>"; }
   /* los datos de la ficha se muestran con una paciente de ejemplo */
   function ej(t) {
-    var V = { "contact.first_name": "Paola", "contact.name": "Paola Medrano", "contact.sesiones_restantes": "3", "appointment.start_time": "viernes, 18 de diciembre, 10:00 am", "appointment.only_start_time": "10:00 am", "custom_values.depsito_de_la_cita": "500", "custom_values.enlace_de_resea": "example.com/resena" };
+    var V = { "contact.first_name": "Paola", "contact.name": "Paola Medrano", "contact.sesiones_restantes": "3", "appointment.start_time": (function () { var d = new Date(Date.now() + 2 * 864e5), f = ["12-25", "01-01"]; while (!d.getDay() || f.indexOf(("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2)) >= 0) d = new Date(+d + 864e5); return d.toLocaleDateString("es-DO", { weekday: "long", day: "numeric", month: "long" }) + ", 10:00 am"; })(), "appointment.only_start_time": "10:00 am", "custom_values.depsito_de_la_cita": "500", "custom_values.enlace_de_resea": "example.com/resena" };
     return String(t || "").replace(/\{\{([^}]+)\}\}/g, function (a, k) { return V[k.trim()] || "…"; });
   }
   function todos() { return (C.FLUJOS || []).concat(EXTRA); }
